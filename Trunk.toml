@@ -1,0 +1,6 @@
+[build]
+target = "index.html"
+locked = true
+
+[watch]
+watch = ["crates", "assets", "index.html", "Cargo.toml", "Cargo.lock"]

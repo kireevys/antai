@@ -1,0 +1,40 @@
+mod clearing;
+use antai_core::SimulationPlugin;
+use bevy::prelude::*;
+
+#[cfg(all(
+    feature = "dev",
+    debug_assertions,
+    not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
+))]
+mod dev;
+
+fn main() {
+    let mut app = App::new();
+    app.add_plugins(
+        DefaultPlugins
+            .set(WindowPlugin {
+                primary_window: Some(Window {
+                    title: "ANTAI".into(),
+                    resolution: (1280, 720).into(),
+                    resizable: true,
+                    fit_canvas_to_parent: true,
+                    ..default()
+                }),
+                ..default()
+            })
+            .set(ImagePlugin::default_nearest()),
+    )
+    .insert_resource(ClearColor(Color::srgb_u8(38, 57, 51)))
+    .add_plugins(SimulationPlugin::default())
+    .add_plugins(clearing::ClearingPlugin);
+
+    #[cfg(all(
+        feature = "dev",
+        debug_assertions,
+        not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
+    ))]
+    app.add_plugins(dev::DevelopmentPlugin);
+
+    app.run();
+}

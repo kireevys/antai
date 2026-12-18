@@ -1,0 +1,37 @@
+minimum_pre_commit_version: 3.2.0
+default_stages: [pre-commit]
+fail_fast: true
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v3.2.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+      - id: check-added-large-files
+  - repo: https://github.com/DevinR528/cargo-sort
+    rev: v2.0.2
+    hooks:
+      - id: cargo-sort
+        args: ["--workspace", "--grouped", "--check"]
+  - repo: local
+    hooks:
+      - id: fmt
+        name: rustfmt
+        entry: cargo fmt --all --check
+        language: system
+        types: [rust]
+        pass_filenames: false
+      - id: clippy
+        name: Clippy
+        entry: just lint
+        language: system
+        files: '(^|/)(Cargo\.toml|Cargo\.lock|clippy\.toml|rust-toolchain\.toml|justfile)$|\.rs$'
+        pass_filenames: false
+      - id: tests
+        name: Rust tests
+        entry: just test
+        language: system
+        files: '(^|/)(Cargo\.toml|Cargo\.lock|rust-toolchain\.toml|justfile)$|\.rs$'
+        pass_filenames: false

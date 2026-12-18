@@ -1,0 +1,56 @@
+//! Shared fixed-step simulation. Both runners execute the same FixedUpdate schedule.
+use bevy_app::{App, FixedUpdate, Plugin};
+use bevy_ecs::prelude::*;
+use bevy_time::{Fixed, Time};
+
+mod retinue;
+pub use retinue::{Formation, GUARD_SLOTS, GUARDS, Orders, ROCKS, Retinue};
+
+pub const TICKS_PER_SECOND: u32 = 60;
+
+#[derive(Resource, Debug, Default, PartialEq, Eq)]
+pub struct Simulation {
+    pub seed: u64,
+    pub tick: u64,
+}
+
+#[derive(Default)]
+pub struct SimulationPlugin {
+    pub seed: u64,
+}
+
+impl Plugin for SimulationPlugin {
+    fn build(&self, app: &mut App) {
+        app.insert_resource(Time::<Fixed>::from_hz(f64::from(TICKS_PER_SECOND)))
+            .insert_resource(Simulation {
+                seed: self.seed,
+                tick: 0,
+            })
+            .init_resource::<Retinue>()
+            .init_resource::<Orders>()
+            .add_systems(FixedUpdate, (retinue::march, advance_tick).chain());
+    }
+}
+
+fn advance_tick(mut simulation: ResMut<Simulation>) {
+    simulation.tick += 1;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_fixed_steps_advance_the_simulation() {
+        let mut app = App::new();
+        app.add_plugins(SimulationPlugin { seed: 42 });
+        app.update();
+        app.world_mut().run_schedule(FixedUpdate);
+        app.world_mut().run_schedule(FixedUpdate);
+        app.update();
+        assert_eq!(
+            app.world().resource::<Simulation>(),
+            &Simulation { seed: 42, tick: 2 }
+        );
+    }
+}

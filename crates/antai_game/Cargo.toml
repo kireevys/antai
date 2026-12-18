@@ -1,0 +1,19 @@
+[package]
+name = "antai_game"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+dev = ["dep:bevy_brp_extras"]
+
+[dependencies]
+antai_core.workspace = true
+bevy = { workspace = true, features = ["2d", "ui"] }
+
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))'.dependencies]
+bevy_brp_extras = { version = "0.24", optional = true }
+
+[lints]
+workspace = true

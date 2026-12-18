@@ -1,0 +1,3 @@
+# Bevy resolves assets relative to the workspace during cargo run.
+[env]
+BEVY_ASSET_ROOT = { value = ".", relative = true }
