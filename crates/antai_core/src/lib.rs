@@ -4,7 +4,9 @@ use bevy_ecs::prelude::*;
 use bevy_time::{Fixed, Time};
 
 mod retinue;
-pub use retinue::{Formation, GUARD_SLOTS, GUARDS, Orders, ROCKS, Retinue};
+pub use retinue::{
+    Formation, GUARD_SLOTS, GUARDS, HeroInput, Position, ROCKS, Retinue, SquadMovement, SquadOrders,
+};
 
 pub const TICKS_PER_SECOND: u32 = 60;
 
@@ -27,7 +29,8 @@ impl Plugin for SimulationPlugin {
                 tick: 0,
             })
             .init_resource::<Retinue>()
-            .init_resource::<Orders>()
+            .init_resource::<HeroInput>()
+            .init_resource::<SquadOrders>()
             .add_systems(FixedUpdate, (retinue::march, advance_tick).chain());
     }
 }
