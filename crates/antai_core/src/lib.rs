@@ -3,8 +3,14 @@ use bevy_app::{App, FixedUpdate, Plugin};
 use bevy_ecs::prelude::*;
 use bevy_time::{Fixed, Time};
 
+mod enemy;
 mod retinue;
-pub use retinue::{Formation, GUARD_SLOTS, GUARDS, Orders, ROCKS, Retinue};
+
+pub use enemy::{HERO_MAX_HEALTH, Hero, RAIDER_MAX_HEALTH, Raider, RaiderState};
+
+pub use retinue::{
+    Formation, GUARD_SLOTS, GUARDS, HeroInput, Position, ROCKS, Retinue, SquadMovement, SquadOrders,
+};
 
 pub const TICKS_PER_SECOND: u32 = 60;
 
@@ -27,8 +33,21 @@ impl Plugin for SimulationPlugin {
                 tick: 0,
             })
             .init_resource::<Retinue>()
-            .init_resource::<Orders>()
-            .add_systems(FixedUpdate, (retinue::march, advance_tick).chain());
+            .init_resource::<HeroInput>()
+            .init_resource::<SquadOrders>()
+            .init_resource::<Raider>()
+            .init_resource::<Hero>()
+            .add_systems(
+                FixedUpdate,
+                (
+                    retinue::march,
+                    enemy::detect_hero,
+                    enemy::chase_hero,
+                    enemy::attack_hero,
+                    advance_tick,
+                )
+                    .chain(),
+            );
     }
 }
 
