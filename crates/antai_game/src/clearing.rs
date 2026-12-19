@@ -73,7 +73,7 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) -> Result {
     let mut voivode_sprite = Sprite::from_image(voivode);
     voivode_sprite.custom_size = Some(Vec2::splat(30.0));
     let mut guard_sprite = Sprite::from_image(guard);
-    guard_sprite.custom_size = Some(Vec2::new(24.0, 26.0));
+    guard_sprite.custom_size = Some(Vec2::splat(30.0));
     commands.spawn((
         Soldier::Voivode,
         CharacterMotion::default(),
