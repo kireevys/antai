@@ -1,5 +1,6 @@
 use antai_core::{
-    Formation, GUARD_SLOTS, HeroInput, Position, Retinue, Simulation, SquadMovement, SquadOrders,
+    Formation, GUARD_SLOTS, HERO_MAX_HEALTH, Hero, HeroInput, Position, RAIDER_MAX_HEALTH, Raider,
+    Retinue, Simulation, SquadMovement, SquadOrders,
 };
 use bevy::{
     camera::ScalingMode,
@@ -14,7 +15,10 @@ impl Plugin for ClearingPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, setup)
             .add_systems(PreUpdate, read_orders.after(bevy::input::InputSystems))
-            .add_systems(Update, (draw_retinue, update_status));
+            .add_systems(
+                Update,
+                (draw_retinue, draw_raider, update_status, update_health_bars),
+            );
     }
 }
 
@@ -25,7 +29,22 @@ enum Soldier {
 }
 
 #[derive(Component)]
+struct RaiderActor;
+
+#[derive(Component)]
 struct MarchStatus;
+
+#[derive(Component)]
+struct HeroHealthText;
+
+#[derive(Component)]
+struct HeroHealthFill;
+
+#[derive(Component)]
+struct RaiderHealthText;
+
+#[derive(Component)]
+struct RaiderHealthFill;
 
 #[derive(Component, Default)]
 struct CharacterMotion {
@@ -74,6 +93,12 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) -> Result {
     voivode_sprite.custom_size = Some(Vec2::splat(30.0));
     let mut guard_sprite = Sprite::from_image(guard);
     guard_sprite.custom_size = Some(Vec2::splat(30.0));
+    let mut raider_sprite = Sprite::from_image(guard_sprite.image.clone());
+    raider_sprite.custom_size = Some(Vec2::splat(30.0));
+    raider_sprite.color = Color::srgb(0.85, 0.22, 0.18);
+
+    commands.spawn((RaiderActor, Name::new("Raider"), raider_sprite));
+
     commands.spawn((
         Soldier::Voivode,
         CharacterMotion::default(),
@@ -121,6 +146,102 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) -> Result {
             ..default()
         },
     ));
+    // Hero health panel.
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(12),
+                right: px(12),
+                width: px(180),
+                padding: UiRect::all(px(8)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(5),
+                ..default()
+            },
+            BackgroundColor(ink),
+        ))
+        .with_children(|parent| {
+            parent.spawn((
+                HeroHealthText,
+                Text::new("HERO  100 / 100"),
+                TextFont {
+                    font_size: FontSize::Px(12.),
+                    ..default()
+                },
+                TextColor(Color::srgb_u8(238, 221, 177)),
+            ));
+
+            parent
+                .spawn((
+                    Node {
+                        width: percent(100),
+                        height: px(9),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgb_u8(65, 35, 35)),
+                ))
+                .with_children(|bar| {
+                    bar.spawn((
+                        HeroHealthFill,
+                        Node {
+                            width: percent(100),
+                            height: percent(100),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb_u8(190, 55, 48)),
+                    ));
+                });
+        });
+
+    // Raider health panel.
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(65),
+                right: px(12),
+                width: px(180),
+                padding: UiRect::all(px(8)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(5),
+                ..default()
+            },
+            BackgroundColor(ink),
+        ))
+        .with_children(|parent| {
+            parent.spawn((
+                RaiderHealthText,
+                Text::new("RAIDER  100 / 100"),
+                TextFont {
+                    font_size: FontSize::Px(12.),
+                    ..default()
+                },
+                TextColor(Color::srgb_u8(238, 221, 177)),
+            ));
+
+            parent
+                .spawn((
+                    Node {
+                        width: percent(100),
+                        height: px(9),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgb_u8(65, 35, 35)),
+                ))
+                .with_children(|bar| {
+                    bar.spawn((
+                        RaiderHealthFill,
+                        Node {
+                            width: percent(100),
+                            height: percent(100),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb_u8(190, 55, 48)),
+                    ));
+                });
+        });
+
     commands.spawn((
         Text::new(
             "[WASD] MOVE   [SHIFT] RUN   [Q] SQUAD MOVE   [F1] FOLLOW   [F2] HOLD   [F3] LINE   [F4] CIRCLE",
@@ -250,6 +371,14 @@ fn draw_retinue(
     }
 }
 
+fn draw_raider(raider: Res<Raider>, mut actor: Single<&mut Transform, With<RaiderActor>>) {
+    let (x, y) = raider.position.world();
+
+    let depth = 1.0 - y / 256.0;
+
+    actor.translation = Vec3::new(x, y + 10.0, depth);
+}
+
 fn update_status(
     party: Res<Retinue>,
     orders: Res<SquadOrders>,
@@ -280,4 +409,30 @@ fn update_status(
     if text.0 != status {
         text.0 = status;
     }
+}
+
+fn update_health_bars(
+    hero: Res<Hero>,
+    raider: Res<Raider>,
+    mut hero_text: Single<&mut Text, (With<HeroHealthText>, Without<RaiderHealthText>)>,
+    mut hero_fill: Single<&mut Node, (With<HeroHealthFill>, Without<RaiderHealthFill>)>,
+    mut raider_text: Single<&mut Text, (With<RaiderHealthText>, Without<HeroHealthText>)>,
+    mut raider_fill: Single<&mut Node, (With<RaiderHealthFill>, Without<HeroHealthFill>)>,
+) {
+    let hero_health = hero.health.min(HERO_MAX_HEALTH);
+    let raider_health = raider.health.min(RAIDER_MAX_HEALTH);
+
+    let hero_status = format!("HERO  {hero_health} / {HERO_MAX_HEALTH}");
+    if hero_text.0 != hero_status {
+        hero_text.0 = hero_status;
+    }
+
+    let raider_status = format!("RAIDER  {raider_health} / {RAIDER_MAX_HEALTH}");
+    if raider_text.0 != raider_status {
+        raider_text.0 = raider_status;
+    }
+
+    hero_fill.width = percent(f32::from(hero_health) / f32::from(HERO_MAX_HEALTH) * 100.0);
+
+    raider_fill.width = percent(f32::from(raider_health) / f32::from(RAIDER_MAX_HEALTH) * 100.0);
 }
