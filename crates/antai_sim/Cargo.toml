@@ -7,8 +7,6 @@ publish.workspace = true
 
 [dependencies]
 antai_core.workspace = true
-bevy_app.workspace = true
-bevy_time.workspace = true
 
 [lints]
 workspace = true
