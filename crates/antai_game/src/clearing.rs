@@ -1,6 +1,6 @@
 use antai_core::{
-    Formation, GUARD_SLOTS, HERO_MAX_HEALTH, Hero, HeroInput, Position, RAIDER_MAX_HEALTH, Raider,
-    Retinue, Simulation, SquadMovement, SquadOrders,
+    Formation, GUARD_SLOTS, HERO_MAX_HEALTH, Hero, HeroAttack, HeroInput, Position,
+    RAIDER_MAX_HEALTH, Raider, Retinue, Simulation, SquadMovement, SquadOrders,
 };
 use bevy::{
     camera::ScalingMode,
@@ -180,7 +180,7 @@ fn spawn_hud(commands: &mut Commands) {
     );
     commands.spawn((
         Text::new(
-            "[WASD] MOVE   [SHIFT] RUN   [Q] SQUAD MOVE   [F1] FOLLOW   [F2] HOLD   [F3] LINE   [F4] CIRCLE   [P] FPS",
+            "[WASD] MOVE   [SHIFT] RUN   [LMB/SPACE] ATTACK   [Q] SQUAD MOVE   [F1] FOLLOW   [F2] HOLD   [F3] LINE   [F4] CIRCLE   [P] FPS",
         ),
         TextFont {
             font_size: FontSize::Px(12.),
@@ -256,14 +256,15 @@ fn spawn_health_panel<T: Component, F: Component>(
 }
 
 fn read_orders(
-    keys: Res<ButtonInput<KeyCode>>,
+    buttons: (Res<ButtonInput<KeyCode>>, Res<ButtonInput<MouseButton>>),
     window: Single<&Window>,
     camera: Single<(&Camera, &GlobalTransform)>,
     party: Res<Retinue>,
     mut input: ResMut<HeroInput>,
     mut orders: ResMut<SquadOrders>,
+    mut hero_attack: ResMut<HeroAttack>,
 ) {
-    let keys = keys.into_inner();
+    let (keys, mouse) = buttons;
 
     let axis = |positive, negative| match (positive, negative) {
         (true, false) => 1.0,
@@ -286,11 +287,15 @@ fn read_orders(
         .cursor_position()
         .and_then(|cursor| camera.viewport_to_world_2d(camera_transform, cursor).ok());
 
-    if keys.just_pressed(KeyCode::KeyQ)
-        && let Some(world_position) = cursor_world
-    {
-        orders.destination = Some(Position::from_world(world_position.x, world_position.y));
-        orders.movement = SquadMovement::MoveTo;
+    if let Some(world_position) = cursor_world {
+        let target = Position::from_world(world_position.x, world_position.y);
+        if mouse.just_pressed(MouseButton::Left) || keys.just_pressed(KeyCode::Space) {
+            hero_attack.target = Some(target);
+        }
+        if keys.just_pressed(KeyCode::KeyQ) {
+            orders.destination = Some(target);
+            orders.movement = SquadMovement::MoveTo;
+        }
     }
 
     if keys.just_pressed(KeyCode::F1) {

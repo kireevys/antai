@@ -12,6 +12,16 @@ pub const HERO_MAX_HEALTH: u16 = 100;
 pub const RAIDER_ATTACK_DAMAGE: u16 = 10;
 pub const RAIDER_WINDUP_SECONDS: f32 = 0.4;
 pub const RAIDER_ATTACK_INTERVAL: f32 = 1.2;
+pub const HERO_ATTACK_DAMAGE: u16 = 25;
+pub const HERO_ATTACK_RANGE: f32 = 28.0;
+pub const HERO_ATTACK_INTERVAL: f32 = 0.55;
+pub const HERO_ATTACK_ARC_DOT: f32 = 0.5;
+
+#[derive(Resource, Debug, Default)]
+pub struct HeroAttack {
+    pub target: Option<Position>,
+    pub cooldown: f32,
+}
 
 #[derive(Resource, Debug, PartialEq, Eq)]
 pub struct Hero {
@@ -107,6 +117,55 @@ pub(super) fn chase_hero(
         .walk_to(Position::from_world(next_x, next_y));
 }
 
+pub(super) fn attack_raider(
+    mut attack: ResMut<HeroAttack>,
+    party: Res<Retinue>,
+    mut raider: ResMut<Raider>,
+    time: Res<bevy_time::Time<bevy_time::Fixed>>,
+) {
+    attack.cooldown = (attack.cooldown - time.into_inner().delta_secs()).max(0.0);
+
+    let Some(target) = attack.target.take() else {
+        return;
+    };
+
+    if attack.cooldown > 0.0 || raider.health == 0 {
+        return;
+    }
+
+    attack.cooldown = HERO_ATTACK_INTERVAL;
+
+    let (hero_x, hero_y) = party.into_inner().leader.world();
+    let (raider_x, raider_y) = raider.position.world();
+    let (target_x, target_y) = target.world();
+
+    let aim_x = target_x - hero_x;
+    let aim_y = target_y - hero_y;
+
+    let enemy_x = raider_x - hero_x;
+    let enemy_y = raider_y - hero_y;
+
+    let aim_length = (aim_x * aim_x + aim_y * aim_y).sqrt();
+    let enemy_length = (enemy_x * enemy_x + enemy_y * enemy_y).sqrt();
+
+    if aim_length == 0.0 || enemy_length > HERO_ATTACK_RANGE {
+        return;
+    }
+
+    let dot = (aim_x * enemy_x + aim_y * enemy_y) / (aim_length * enemy_length);
+
+    if dot < HERO_ATTACK_ARC_DOT {
+        return;
+    }
+
+    raider.health = raider.health.saturating_sub(HERO_ATTACK_DAMAGE);
+
+    if raider.health == 0 {
+        raider.state = RaiderState::Dead;
+        raider.attack_timer = 0.0;
+    }
+}
+
 pub(super) fn attack_hero(
     mut raider: ResMut<Raider>,
     mut hero: ResMut<Hero>,
@@ -167,6 +226,25 @@ fn next_state(current: RaiderState, health: u16, distance_squared: f32) -> Raide
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn aimed_strike_hits_once_during_cooldown() {
+        use bevy_app::{App, FixedUpdate};
+
+        let mut app = App::new();
+        app.add_plugins(crate::SimulationPlugin::default());
+        let world = app.world_mut();
+        let target = Position::from_world(0.0, -22.0);
+        world.resource_mut::<Raider>().position = target;
+        for _ in 0..2 {
+            world.resource_mut::<HeroAttack>().target = Some(target);
+            world.run_schedule(FixedUpdate);
+            assert_eq!(
+                world.resource::<Raider>().health,
+                RAIDER_MAX_HEALTH - HERO_ATTACK_DAMAGE
+            );
+        }
+    }
 
     #[test]
     fn chasing_raider_stops_at_the_west_ridge() {
