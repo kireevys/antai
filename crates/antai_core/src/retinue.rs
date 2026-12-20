@@ -6,8 +6,13 @@ pub const GUARD_SLOTS: [u8; 6] = [0, 1, 2, 3, 4, 5];
 pub const GUARDS: usize = GUARD_SLOTS.len();
 const QUARTERS_PER_PIXEL: u8 = 4;
 const UNIT: i32 = QUARTERS_PER_PIXEL as i32;
-// Two rock shelves, in world pixels: (left, right, bottom, top).
-pub const ROCKS: [(i32, i32, i32, i32); 2] = [(-117, -14, 3, 25), (14, 106, 3, 25)];
+pub struct ObstacleSprite {
+    pub png: &'static [u8],
+    pub top_left: (f32, f32),
+    pub size: (f32, f32),
+}
+
+include!(concat!(env!("OUT_DIR"), "/clearing.rs"));
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Formation {
@@ -69,16 +74,18 @@ impl Position {
         (IVec2::new(self.x, self.y).as_vec2() / f32::from(QUARTERS_PER_PIXEL)).into()
     }
 
+    pub(super) fn walk_to(&mut self, next: Self) {
+        self.walk(next.x - self.x, next.y - self.y);
+    }
+
     fn walk(&mut self, dx: i32, dy: i32) {
         let open = |x, y| {
-            (-187 * UNIT..=187 * UNIT).contains(&x)
-                && (-99 * UNIT..=108 * UNIT).contains(&y)
-                && !ROCKS.iter().any(|&(l, r, b, t)| {
-                    x >= (l - 1) * UNIT
-                        && x <= (r + 1) * UNIT
-                        && y >= (b - 2) * UNIT
-                        && y <= (t + 2) * UNIT
-                })
+            let [left, right, bottom, top] = BOUNDS;
+            (left..=right).contains(&x)
+                && (bottom..=top).contains(&y)
+                && !ROCKS
+                    .iter()
+                    .any(|&[l, r, b, t]| (l..=r).contains(&x) && (b..=t).contains(&y))
         };
         if open(self.x + dx, self.y) {
             self.x += dx;

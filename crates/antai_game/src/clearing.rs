@@ -73,14 +73,25 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) -> Result {
             ..OrthographicProjection::default_2d()
         }),
     ));
-    let clearing = pixel_art(
-        &mut images,
-        include_bytes!("../../../assets/textures/pass.png"),
-    )?;
+    let clearing = pixel_art(&mut images, antai_core::CLEARING_PNG)?;
     commands.spawn((
         Sprite::from_image(clearing),
-        Transform::from_xyz(0., 0., -5.),
+        bevy::sprite::Anchor::TOP_LEFT,
+        Transform::from_xyz(
+            antai_core::CLEARING_TOP_LEFT.0,
+            antai_core::CLEARING_TOP_LEFT.1,
+            -5.,
+        ),
     ));
+    for rock in antai_core::OBSTACLE_SPRITES {
+        let mut sprite = Sprite::from_image(pixel_art(&mut images, rock.png)?);
+        sprite.custom_size = Some(Vec2::from(rock.size));
+        commands.spawn((
+            sprite,
+            bevy::sprite::Anchor::TOP_LEFT,
+            Transform::from_xyz(rock.top_left.0, rock.top_left.1, -4.0),
+        ));
+    }
     let voivode = pixel_art(
         &mut images,
         include_bytes!("../../../assets/sprites/voivode.png"),
