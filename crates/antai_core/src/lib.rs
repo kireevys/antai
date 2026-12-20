@@ -9,8 +9,11 @@ mod retinue;
 pub use enemy::{HERO_MAX_HEALTH, Hero, RAIDER_MAX_HEALTH, Raider, RaiderState};
 
 pub use retinue::{
-    Formation, GUARD_SLOTS, GUARDS, HeroInput, Position, ROCKS, Retinue, SquadMovement, SquadOrders,
+    CLEARING_TOP_LEFT, Formation, GUARD_SLOTS, GUARDS, HeroInput, OBSTACLE_SPRITES, ObstacleSprite,
+    Position, Retinue, SquadMovement, SquadOrders,
 };
+
+pub const CLEARING_PNG: &[u8] = include_bytes!(env!("CLEARING_PNG"));
 
 pub const TICKS_PER_SECOND: u32 = 60;
 

@@ -102,7 +102,9 @@ pub(super) fn chase_hero(
     let next_x = raider_x + dx / distance * step;
     let next_y = raider_y + dy / distance * step;
 
-    raider.position = Position::from_world(next_x, next_y);
+    raider
+        .position
+        .walk_to(Position::from_world(next_x, next_y));
 }
 
 pub(super) fn attack_hero(
@@ -165,6 +167,30 @@ fn next_state(current: RaiderState, health: u16, distance_squared: f32) -> Raide
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chasing_raider_stops_at_the_west_ridge() {
+        use bevy_app::{App, FixedUpdate};
+        use bevy_time::{Fixed, Time};
+
+        let mut app = App::new();
+        app.add_plugins(crate::SimulationPlugin::default());
+        let world = app.world_mut();
+        world.resource_mut::<Raider>().position = Position::from_world(-50.0, 40.0);
+        world.resource_mut::<Retinue>().leader = Position::from_world(-50.0, -20.0);
+        let mut clock = world.resource_mut::<Time<Fixed>>();
+        let step = clock.timestep();
+        clock.advance_by(step);
+
+        for _ in 0..180 {
+            world.run_schedule(FixedUpdate);
+        }
+
+        let raider = world.resource::<Raider>();
+        assert_eq!(raider.state, RaiderState::Chase);
+        let (_, y) = raider.position.world();
+        assert!(y > 25.0 && y < 28.0, "raider stopped at y={y}");
+    }
 
     #[test]
     fn raider_starts_alive_at_guard_position() {
