@@ -17,6 +17,11 @@ repos:
         args: ["--workspace", "--grouped", "--check"]
   - repo: local
     hooks:
+      - id: check-expect-attributes
+        name: Reject Rust expect attributes
+        entry: cargo run --quiet --locked -p check-attributes --
+        language: system
+        types: [rust]
       - id: fmt
         name: rustfmt
         entry: cargo fmt --all --check

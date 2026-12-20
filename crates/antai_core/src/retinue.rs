@@ -1,9 +1,11 @@
 //! Positions are in quarter-pixels. All seven slots have stable identities.
 use bevy_ecs::prelude::*;
+use bevy_math::{IVec2, Vec2};
 
 pub const GUARD_SLOTS: [u8; 6] = [0, 1, 2, 3, 4, 5];
 pub const GUARDS: usize = GUARD_SLOTS.len();
-const UNIT: i32 = 4;
+const QUARTERS_PER_PIXEL: u8 = 4;
+const UNIT: i32 = QUARTERS_PER_PIXEL as i32;
 // Two rock shelves, in world pixels: (left, right, bottom, top).
 pub const ROCKS: [(i32, i32, i32, i32); 2] = [(-117, -14, 3, 25), (14, 106, 3, 25)];
 
@@ -45,14 +47,13 @@ pub struct Position {
 impl Position {
     /// Creates a world position from pixel coordinates.
     #[must_use]
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "world positions are bounded by the clearing dimensions"
-    )]
     pub fn from_world(x: f32, y: f32) -> Self {
+        let quarters = (Vec2::new(x, y) * f32::from(QUARTERS_PER_PIXEL))
+            .round()
+            .as_ivec2();
         Self {
-            x: (x * UNIT as f32).round() as i32,
-            y: (y * UNIT as f32).round() as i32,
+            x: quarters.x,
+            y: quarters.y,
         }
     }
 
@@ -64,12 +65,8 @@ impl Position {
     }
 
     #[must_use]
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "world bounds keep quarter-pixels below 2^24"
-    )]
     pub fn world(self) -> (f32, f32) {
-        (self.x as f32 / UNIT as f32, self.y as f32 / UNIT as f32)
+        (IVec2::new(self.x, self.y).as_vec2() / f32::from(QUARTERS_PER_PIXEL)).into()
     }
 
     fn walk(&mut self, dx: i32, dy: i32) {
@@ -181,12 +178,14 @@ pub(super) fn march(
 
         // Когда все бойцы достигли своих мест, приказ MoveTo завершается.
         if orders.movement == SquadMovement::MoveTo {
-            let arrived = GUARD_SLOTS.into_iter().all(|i| {
-                let guard = party.guards[usize::from(i)];
-                let target = formation.slot(anchor, i);
+            let arrived = GUARD_SLOTS
+                .into_iter()
+                .zip(&party.guards)
+                .all(|(i, guard)| {
+                    let target = formation.slot(anchor, i);
 
-                (target.x - guard.x).abs() <= 5 && (target.y - guard.y).abs() <= 5
-            });
+                    (target.x - guard.x).abs() <= 5 && (target.y - guard.y).abs() <= 5
+                });
 
             if arrived {
                 orders.movement = SquadMovement::Hold;

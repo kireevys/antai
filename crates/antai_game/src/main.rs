@@ -1,4 +1,5 @@
 mod clearing;
+mod fps;
 use antai_core::SimulationPlugin;
 use bevy::prelude::*;
 
@@ -27,7 +28,7 @@ fn main() {
     )
     .insert_resource(ClearColor(Color::srgb_u8(38, 57, 51)))
     .add_plugins(SimulationPlugin::default())
-    .add_plugins(clearing::ClearingPlugin);
+    .add_plugins((clearing::ClearingPlugin, fps::FpsPlugin));
 
     #[cfg(all(
         feature = "dev",

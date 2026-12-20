@@ -1,0 +1,48 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  antai:
+    name: ${{ matrix.job }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [Lint, Build]
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Bevy system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libudev-dev libx11-dev libxi-dev libxkbcommon-dev libwayland-dev pkg-config
+      - name: Set up project toolchain
+        run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.job }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: ${{ matrix.job == 'Lint' && 'just,prek' || 'just,trunk' }}
+      - name: Run repository linters
+        if: matrix.job == 'Lint'
+        run: prek run --all-files --skip tests
+      - name: Test and check native and Web targets
+        if: matrix.job == 'Build'
+        run: |
+          just test
+          just check
+      - name: Build Linux and Web releases
+        if: matrix.job == 'Build'
+        run: |
+          just build
+          just build-web

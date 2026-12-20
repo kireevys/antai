@@ -22,7 +22,7 @@ test:
     cargo test --locked --workspace --all-features
 
 lint:
-    cargo clippy --locked --workspace --all-features --all-targets -- -D warnings
+    cargo clippy --locked --workspace --all-targets --all-features -- -D warnings -D clippy::style -D clippy::perf -D clippy::dbg_macro
 
 fmt:
     cargo fmt --all
