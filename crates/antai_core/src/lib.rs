@@ -6,7 +6,10 @@ use bevy_time::{Fixed, Time};
 mod enemy;
 mod retinue;
 
-pub use enemy::{HERO_MAX_HEALTH, Hero, RAIDER_MAX_HEALTH, Raider, RaiderState};
+pub use enemy::{
+    HERO_ATTACK_DAMAGE, HERO_ATTACK_INTERVAL, HERO_ATTACK_RANGE, HERO_MAX_HEALTH, Hero, HeroAttack,
+    RAIDER_MAX_HEALTH, Raider, RaiderState,
+};
 
 pub use retinue::{
     CLEARING_TOP_LEFT, Formation, GUARD_SLOTS, GUARDS, HeroInput, OBSTACLE_SPRITES, ObstacleSprite,
@@ -40,12 +43,14 @@ impl Plugin for SimulationPlugin {
             .init_resource::<SquadOrders>()
             .init_resource::<Raider>()
             .init_resource::<Hero>()
+            .init_resource::<HeroAttack>()
             .add_systems(
                 FixedUpdate,
                 (
                     retinue::march,
                     enemy::detect_hero,
                     enemy::chase_hero,
+                    enemy::attack_raider,
                     enemy::attack_hero,
                     advance_tick,
                 )
