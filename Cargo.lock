@@ -251,10 +251,7 @@ dependencies = [
 name = "antai_core"
 version = "0.1.0"
 dependencies = [
- "bevy_app",
- "bevy_ecs",
  "bevy_math",
- "bevy_time",
  "serde_json",
 ]
 
@@ -272,8 +269,6 @@ name = "antai_sim"
 version = "0.1.0"
 dependencies = [
  "antai_core",
- "bevy_app",
- "bevy_time",
 ]
 
 [[package]]

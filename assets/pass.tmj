@@ -22,16 +22,16 @@
          "name":"Bounds",
          "objects":[
                 {
-                 "height":207,
+                 "height":223.818286063757,
                  "id":1,
                  "name":"Clearing",
                  "opacity":1,
                  "rotation":0,
                  "type":"",
                  "visible":true,
-                 "width":374,
-                 "x":53,
-                 "y":27
+                 "width":372.471064903295,
+                 "x":55.2173144917913,
+                 "y":25.2973975698135
                 }],
          "opacity":1,
          "type":"objectgroup",
@@ -55,8 +55,8 @@
                  "type":"",
                  "visible":true,
                  "width":105,
-                 "x":125.276242741369,
-                 "y":105.381213706847
+                 "x":151.782239604361,
+                 "y":157.761004643835
                 },
                 {
                  "gid":2,
@@ -68,19 +68,81 @@
                  "type":"",
                  "visible":true,
                  "width":94,
-                 "x":257.552485482739,
-                 "y":102.552485482739
+                 "x":247.481045156889,
+                 "y":207.353116936963
+                },
+                {
+                 "gid":1,
+                 "height":39,
+                 "id":4,
+                 "name":"West ridge",
+                 "opacity":1,
+                 "rotation":0,
+                 "type":"",
+                 "visible":true,
+                 "width":105,
+                 "x":233.507539721389,
+                 "y":111.687765618319
+                },
+                {
+                 "gid":1,
+                 "height":39,
+                 "id":5,
+                 "name":"West ridge",
+                 "opacity":1,
+                 "rotation":0,
+                 "type":"",
+                 "visible":true,
+                 "width":105,
+                 "x":136.708918261057,
+                 "y":60.0690561634807
                 }],
-         "offsetx":-3.19060685342356,
-         "offsety":-5.74309233616232,
+         "offsetx":4.29862737237687,
+         "offsety":-15.1046351184128,
+         "opacity":1,
+         "type":"objectgroup",
+         "visible":true,
+         "x":0,
+         "y":0
+        },
+        {
+         "color":"#55beee",
+         "draworder":"topdown",
+         "id":4,
+         "name":"Zones",
+         "objects":[
+                {
+                 "height":22,
+                 "id":6,
+                 "name":"Start",
+                 "opacity":1,
+                 "rotation":0,
+                 "type":"",
+                 "visible":true,
+                 "width":24,
+                 "x":188,
+                 "y":194
+                },
+                {
+                 "height":16,
+                 "id":7,
+                 "name":"Finish",
+                 "opacity":1,
+                 "rotation":0,
+                 "type":"",
+                 "visible":true,
+                 "width":38,
+                 "x":223.175297243151,
+                 "y":23.9830146770611
+                }],
          "opacity":1,
          "type":"objectgroup",
          "visible":true,
          "x":0,
          "y":0
         }],
- "nextlayerid":4,
- "nextobjectid":4,
+ "nextlayerid":5,
+ "nextobjectid":8,
  "orientation":"orthogonal",
  "renderorder":"right-down",
  "tiledversion":"1.12.2",

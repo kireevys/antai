@@ -6,10 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-bevy_app.workspace = true
-bevy_ecs.workspace = true
 bevy_math.workspace = true
-bevy_time.workspace = true
 
 [build-dependencies]
 serde_json = "1"

@@ -1,6 +1,4 @@
-use antai_core::{Simulation, SimulationPlugin, TICKS_PER_SECOND};
-use bevy_app::App;
-use bevy_time::{TimePlugin, TimeUpdateStrategy};
+use antai_core::{HeroInput, Simulation, TICKS_PER_SECOND};
 use std::io::{self, Write};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -14,15 +12,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if args.next().is_some() {
         return Err("usage: antai_sim [seed] [ticks]".into());
     }
-    let mut app = App::new();
-    app.add_plugins((TimePlugin, SimulationPlugin { seed }))
-        .insert_resource(TimeUpdateStrategy::FixedTimesteps(1));
-    // The first update establishes Bevy's time origin.
-    app.update();
+    let mut simulation = Simulation::new(seed);
     for _ in 0..ticks {
-        app.update();
+        simulation.step(HeroInput::default());
     }
-    let simulation = app.world().resource::<Simulation>();
     writeln!(
         io::stdout().lock(),
         "seed={} tick={}",

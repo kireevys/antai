@@ -1,7 +1,6 @@
-use antai_core::{
-    Formation, GUARD_SLOTS, HERO_MAX_HEALTH, Hero, HeroAttack, HeroInput, Position,
-    RAIDER_MAX_HEALTH, Raider, Retinue, Simulation, SquadMovement, SquadOrders,
-};
+use crate::map_view::MapPixels;
+use crate::simulation::{PlayerInput, Session, restart_level};
+use antai_core::{CombatStatus, Combatant, MAX_HEALTH, RaiderBehavior};
 use bevy::{
     camera::ScalingMode,
     image::{CompressedImageFormats, ImageSampler, ImageType},
@@ -13,20 +12,34 @@ pub(super) struct ClearingPlugin;
 
 impl Plugin for ClearingPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, setup)
-            .add_systems(PreUpdate, read_orders.after(bevy::input::InputSystems))
-            .add_systems(
-                Update,
-                (draw_retinue, draw_raider, update_status, update_health_bars),
-            );
+        app.add_systems(
+            PreUpdate,
+            restart_level
+                .run_if(restart_pressed)
+                .after(bevy::input::InputSystems)
+                .before(read_orders),
+        )
+        .add_plugins(crate::combat_feedback::CombatFeedbackPlugin)
+        .add_systems(Startup, setup)
+        .add_systems(PreUpdate, read_orders.after(bevy::input::InputSystems))
+        .add_systems(
+            Update,
+            (
+                draw_hero,
+                draw_raider,
+                draw_status_labels,
+                update_detection_bar,
+                update_status,
+                update_health_bars,
+            ),
+        );
     }
 }
 
 #[derive(Component)]
-enum Soldier {
-    Voivode,
-    Guard(u8),
-}
+struct HeroActor;
+#[derive(Component)]
+struct StatusLabel(Combatant);
 
 #[derive(Component)]
 struct RaiderActor;
@@ -41,10 +54,18 @@ struct HeroHealthText;
 struct HeroHealthFill;
 
 #[derive(Component)]
-struct RaiderHealthText;
+struct RaiderEquipmentText;
 
 #[derive(Component)]
-struct RaiderHealthFill;
+struct RaiderBarFill;
+
+#[derive(Component)]
+struct DetectionTrack;
+
+#[derive(Component)]
+struct DetectionFill;
+
+const RAIDER_BAR_WIDTH: f32 = 28.0;
 
 #[derive(Component, Default)]
 struct CharacterMotion {
@@ -102,30 +123,79 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) -> Result {
     )?;
     let mut voivode_sprite = Sprite::from_image(voivode);
     voivode_sprite.custom_size = Some(Vec2::splat(30.0));
-    let mut guard_sprite = Sprite::from_image(guard);
-    guard_sprite.custom_size = Some(Vec2::splat(30.0));
-    let mut raider_sprite = Sprite::from_image(guard_sprite.image.clone());
+    let mut raider_sprite = Sprite::from_image(guard);
     raider_sprite.custom_size = Some(Vec2::splat(30.0));
     raider_sprite.color = Color::srgb(0.85, 0.22, 0.18);
 
     commands.spawn((RaiderActor, Name::new("Raider"), raider_sprite));
 
     commands.spawn((
-        Soldier::Voivode,
+        HeroActor,
         CharacterMotion::default(),
         Name::new("Voivode"),
         voivode_sprite,
     ));
-    for slot in GUARD_SLOTS {
-        commands.spawn((
-            Soldier::Guard(slot),
-            CharacterMotion::default(),
-            Name::new(format!("Guard {}", slot + 1)),
-            guard_sprite.clone(),
+    for actor in [Combatant::Hero, Combatant::Raider] {
+        let mut label = commands.spawn((
+            StatusLabel(actor),
+            Text2d::new(""),
+            TextFont {
+                font_size: FontSize::Px(7.0),
+                ..default()
+            },
+            TextColor(Color::WHITE),
         ));
+        if actor == Combatant::Raider {
+            label.with_children(|parent| {
+                spawn_world_bar(parent, RaiderBarFill, -6.0, Color::srgb_u8(235, 78, 64));
+                spawn_world_bar(parent, DetectionFill, 6.0, Color::srgb_u8(255, 206, 67))
+                    .insert((DetectionTrack, Visibility::Hidden));
+            });
+        }
     }
     spawn_hud(&mut commands);
     Ok(())
+}
+
+fn spawn_world_bar<'a>(
+    parent: &'a mut ChildSpawnerCommands,
+    fill: impl Component,
+    y: f32,
+    color: Color,
+) -> bevy::ecs::system::EntityCommands<'a> {
+    let mut track = parent.spawn((
+        Sprite::from_color(
+            Color::srgb_u8(42, 24, 24),
+            Vec2::new(RAIDER_BAR_WIDTH + 2.0, 4.0),
+        ),
+        Transform::from_xyz(0.0, y, 0.1),
+    ));
+    track.with_children(|bar| {
+        bar.spawn((
+            fill,
+            Sprite::from_color(color, Vec2::new(RAIDER_BAR_WIDTH, 2.0)),
+            bevy::sprite::Anchor::CENTER_LEFT,
+            Transform::from_xyz(-RAIDER_BAR_WIDTH / 2.0, 0.0, 0.1),
+        ));
+    });
+    track
+}
+
+fn update_detection_bar(
+    session: Res<Session>,
+    mut visibility: Single<&mut Visibility, With<DetectionTrack>>,
+    mut fill: Single<&mut Transform, With<DetectionFill>>,
+) {
+    let duel = &session.into_inner().0.duel;
+    if !duel.raider.is_dead()
+        && !duel.hero.is_dead()
+        && let Some(progress) = duel.raider_behavior().alert_progress()
+    {
+        fill.scale.x = progress;
+        **visibility = Visibility::Inherited;
+    } else {
+        **visibility = Visibility::Hidden;
+    }
 }
 
 fn spawn_hud(commands: &mut Commands) {
@@ -162,26 +232,10 @@ fn spawn_hud(commands: &mut Commands) {
             ..default()
         },
     ));
-    spawn_health_panel(
-        commands,
-        12.,
-        "HERO  100 / 100",
-        HeroHealthText,
-        HeroHealthFill,
-        ink,
-    );
-    spawn_health_panel(
-        commands,
-        65.,
-        "RAIDER  100 / 100",
-        RaiderHealthText,
-        RaiderHealthFill,
-        ink,
-    );
+    spawn_fighter_panel(commands, 12., "HERO  100 / 100", HeroHealthText, true, ink);
+    spawn_fighter_panel(commands, 112., "RAIDER", RaiderEquipmentText, false, ink);
     commands.spawn((
-        Text::new(
-            "[WASD] MOVE   [SHIFT] RUN   [LMB/SPACE] ATTACK   [Q] SQUAD MOVE   [F1] FOLLOW   [F2] HOLD   [F3] LINE   [F4] CIRCLE   [P] FPS",
-        ),
+        Text::new("[WASD] MOVE   [SHIFT] RUN   [LMB/SPACE] ATTACK   [P] FPS"),
         TextFont {
             font_size: FontSize::Px(12.),
             ..default()
@@ -199,12 +253,12 @@ fn spawn_hud(commands: &mut Commands) {
     ));
 }
 
-fn spawn_health_panel<T: Component, F: Component>(
+fn spawn_fighter_panel<T: Component>(
     commands: &mut Commands,
     top: f32,
     label: &str,
     text: T,
-    fill: F,
+    show_health_bar: bool,
     ink: Color,
 ) {
     commands
@@ -232,6 +286,9 @@ fn spawn_health_panel<T: Component, F: Component>(
                 TextColor(Color::srgb_u8(238, 221, 177)),
             ));
 
+            if !show_health_bar {
+                return;
+            }
             parent
                 .spawn((
                     Node {
@@ -243,7 +300,7 @@ fn spawn_health_panel<T: Component, F: Component>(
                 ))
                 .with_children(|bar| {
                     bar.spawn((
-                        fill,
+                        HeroHealthFill,
                         Node {
                             width: percent(100),
                             height: percent(100),
@@ -255,15 +312,18 @@ fn spawn_health_panel<T: Component, F: Component>(
         });
 }
 
+fn restart_pressed(keys: Res<ButtonInput<KeyCode>>, session: Res<Session>) -> bool {
+    let duel = &session.into_inner().0.duel;
+    keys.into_inner().just_pressed(KeyCode::KeyR) && (duel.level_complete || duel.hero.is_dead())
+}
+
 fn read_orders(
     buttons: (Res<ButtonInput<KeyCode>>, Res<ButtonInput<MouseButton>>),
     window: Single<&Window>,
     camera: Single<(&Camera, &GlobalTransform)>,
-    party: Res<Retinue>,
-    mut input: ResMut<HeroInput>,
-    mut orders: ResMut<SquadOrders>,
-    mut hero_attack: ResMut<HeroAttack>,
+    mut input: ResMut<PlayerInput>,
 ) {
+    let input = &mut input.0;
     let (keys, mouse) = buttons;
 
     let axis = |positive, negative| match (positive, negative) {
@@ -287,151 +347,154 @@ fn read_orders(
         .cursor_position()
         .and_then(|cursor| camera.viewport_to_world_2d(camera_transform, cursor).ok());
 
-    if let Some(world_position) = cursor_world {
-        let target = Position::from_world(world_position.x, world_position.y);
-        if mouse.just_pressed(MouseButton::Left) || keys.just_pressed(KeyCode::Space) {
-            hero_attack.target = Some(target);
-        }
-        if keys.just_pressed(KeyCode::KeyQ) {
-            orders.destination = Some(target);
-            orders.movement = SquadMovement::MoveTo;
-        }
-    }
-
-    if keys.just_pressed(KeyCode::F1) {
-        orders.movement = SquadMovement::Follow;
-        orders.destination = None;
-    }
-
-    if keys.just_pressed(KeyCode::F2) {
-        // Если дружина уже двигалась к точке, сохраняем эту точку.
-        // Иначе закрепляем её у текущей позиции героя.
-        if orders.destination.is_none() || orders.movement == SquadMovement::Follow {
-            orders.destination = Some(party.into_inner().leader);
-        }
-
-        orders.movement = SquadMovement::Hold;
-    }
-    if keys.just_pressed(KeyCode::F3) {
-        orders.formation = Formation::Line;
-    }
-    if keys.just_pressed(KeyCode::F4) {
-        orders.formation = Formation::Circle;
+    if (mouse.just_pressed(MouseButton::Left) || keys.just_pressed(KeyCode::Space))
+        && let Some(point) = cursor_world
+    {
+        input.attack_target = Some(crate::map_view::position(point));
     }
 }
 
-fn draw_retinue(
-    party: Res<Retinue>,
-    sim: Res<Simulation>,
-    input: Res<HeroInput>,
-    mut actors: Query<(&Soldier, &mut CharacterMotion, &mut Transform, &mut Sprite)>,
+fn draw_hero(
+    session: Res<Session>,
+    input: Res<PlayerInput>,
+    actor: Single<(&mut CharacterMotion, &mut Transform, &mut Sprite), With<HeroActor>>,
 ) {
-    let party = party.into_inner();
-    let sim = sim.into_inner();
-    let input = input.into_inner();
-    for (actor, mut motion, mut transform, mut sprite) in &mut actors {
-        let (position, phase, is_hero) = match *actor {
-            Soldier::Voivode => (party.leader, 0, true),
-            Soldier::Guard(i) => {
-                let Some(&position) = party.guards.get(usize::from(i)) else {
-                    continue;
-                };
-                (position, i + 1, false)
-            }
-        };
-        let (x, y) = position.world();
-        let target_position = Vec2::new(x, y);
-        let moving = motion
-            .last_position
-            .is_some_and(|last| last.distance_squared(target_position) > 0.0001);
-        motion.last_position = Some(target_position);
-        let delta = x - transform.translation.x;
-        if delta != 0. {
-            sprite.flip_x = delta < 0.;
-        }
-        // Depth tracks the feet; the sprite stands ten pixels above them.
-        let depth = 1.0 - y / 256.0 + f32::from(phase) / 4096.0;
-        let phase = u64::from(phase);
-        let bob = if moving {
-            let cadence = if is_hero && input.sprinting { 3 } else { 5 };
-            match (sim.tick / cadence + phase) % 4 {
-                1 => 1.0,
-                3 => 2.0,
-                _ => 0.0,
-            }
-        } else {
-            match (sim.tick + phase * 11) % 96 {
-                12..=23 | 60..=71 => 1.0,
-                24..=35 | 72..=83 => 0.5,
-                _ => 0.0,
-            }
-        };
-        transform.translation = Vec3::new(x, y + 10.0 + bob, depth);
+    let (mut motion, mut transform, mut sprite) = actor.into_inner();
+    let sim = &session.into_inner().0;
+    let hero = &sim.duel.hero;
+    let position = hero.position;
+    let input = &input.into_inner().0;
+    let (x, y) = position.map_pixels();
+    let target_position = Vec2::new(x, y);
+    let moving = motion
+        .last_position
+        .is_some_and(|last| last.distance_squared(target_position) > 0.0001);
+    motion.last_position = Some(target_position);
+    let delta = x - transform.translation.x;
+    if delta != 0. {
+        sprite.flip_x = delta < 0.;
     }
+    // Depth tracks the feet; the sprite stands ten pixels above them.
+    let depth = 1.0 - y / 256.0;
+
+    let bob = if hero.is_dead() {
+        0.0
+    } else if moving {
+        let cadence = if input.sprinting { 3 } else { 5 };
+        match (sim.tick / cadence) % 4 {
+            1 => 1.0,
+            3 => 2.0,
+            _ => 0.0,
+        }
+    } else {
+        match sim.tick % 96 {
+            12..=23 | 60..=71 => 1.0,
+            24..=35 | 72..=83 => 0.5,
+            _ => 0.0,
+        }
+    };
+    transform.translation = Vec3::new(x, y + 10.0 + bob, depth);
 }
 
-fn draw_raider(raider: Res<Raider>, mut actor: Single<&mut Transform, With<RaiderActor>>) {
-    let (x, y) = raider.into_inner().position.world();
+fn draw_raider(session: Res<Session>, mut actor: Single<&mut Transform, With<RaiderActor>>) {
+    let (x, y) = session.into_inner().0.duel.raider.position.map_pixels();
 
     let depth = 1.0 - y / 256.0;
 
     actor.translation = Vec3::new(x, y + 10.0, depth);
 }
 
-fn update_status(
-    party: Res<Retinue>,
-    orders: Res<SquadOrders>,
-    input: Res<HeroInput>,
-    mut text: Single<&mut Text, With<MarchStatus>>,
+fn draw_status_labels(
+    session: Res<Session>,
+    mut labels: Query<(&StatusLabel, &mut Text2d, &mut Transform)>,
 ) {
-    let objective = if party.into_inner().assembled {
-        "Retinue assembled"
+    let duel = &session.into_inner().0.duel;
+    for (actor, mut text, mut transform) in &mut labels {
+        let fighter = match actor.0 {
+            Combatant::Hero => &duel.hero,
+            Combatant::Raider => &duel.raider,
+        };
+        let label = match fighter.status() {
+            CombatStatus::Ready => "Ready",
+            CombatStatus::Windup => "Windup",
+            CombatStatus::Recovery => "Recovery",
+            CombatStatus::Dead => "Dead",
+        };
+        match actor.0 {
+            Combatant::Raider => {
+                let caption = if fighter.is_dead() {
+                    format!("{label}  0/{MAX_HEALTH} HP")
+                } else {
+                    let behavior = match duel.raider_behavior() {
+                        RaiderBehavior::Idle => "Idle",
+                        RaiderBehavior::Detecting { .. } => "Noticing",
+                        RaiderBehavior::Pursuing { .. } => "Chasing",
+                        RaiderBehavior::Searching { .. } => "Searching",
+                    };
+                    format!("{behavior} / {label}  {}/{MAX_HEALTH} HP", fighter.health())
+                };
+                if text.0 != caption {
+                    text.0 = caption;
+                }
+            }
+            Combatant::Hero => {
+                if text.0 != label {
+                    label.clone_into(&mut text.0);
+                }
+            }
+        }
+        let (x, y) = fighter.position.map_pixels();
+        transform.translation = Vec3::new(x, y + 28.0, 10.0);
+    }
+}
+
+fn update_status(session: Res<Session>, mut text: Single<&mut Text, With<MarchStatus>>) {
+    let duel = &session.into_inner().0.duel;
+    let status = if duel.hero.is_dead() {
+        "Defeated  •  [R] Play again"
+    } else if duel.level_complete {
+        "Level complete  •  [R] Play again"
     } else {
-        "Rally beyond the northern pass"
+        "PINE PASS  •  Reach the exit"
     };
-    let orders = orders.into_inner();
-    let formation = match orders.formation {
-        Formation::Line => "Line",
-        Formation::Circle => "Circle",
-    };
-    let movement = match orders.movement {
-        SquadMovement::Follow => "Follow",
-        SquadMovement::Hold => "Hold",
-        SquadMovement::MoveTo => "Move to",
-    };
-    let pace = if input.into_inner().sprinting {
-        "RUNNING"
-    } else {
-        "WALKING"
-    };
-    let status = format!("PINE PASS   /   {formation}   /   {movement}\n{pace}   •   {objective}");
     if text.0 != status {
-        text.0 = status;
+        status.clone_into(&mut text.0);
     }
 }
 
 fn update_health_bars(
-    hero: Res<Hero>,
-    raider: Res<Raider>,
-    mut hero_text: Single<&mut Text, (With<HeroHealthText>, Without<RaiderHealthText>)>,
-    mut hero_fill: Single<&mut Node, (With<HeroHealthFill>, Without<RaiderHealthFill>)>,
-    mut raider_text: Single<&mut Text, (With<RaiderHealthText>, Without<HeroHealthText>)>,
-    mut raider_fill: Single<&mut Node, (With<RaiderHealthFill>, Without<HeroHealthFill>)>,
+    session: Res<Session>,
+    mut hero_text: Single<&mut Text, (With<HeroHealthText>, Without<RaiderEquipmentText>)>,
+    mut hero_fill: Single<&mut Node, With<HeroHealthFill>>,
+    mut raider_fill: Single<&mut Sprite, With<RaiderBarFill>>,
+    mut raider_text: Single<&mut Text, (With<RaiderEquipmentText>, Without<HeroHealthText>)>,
 ) {
-    let hero_health = hero.into_inner().health.min(HERO_MAX_HEALTH);
-    let raider_health = raider.into_inner().health.min(RAIDER_MAX_HEALTH);
+    let duel = &session.into_inner().0.duel;
+    let hero_health = duel.hero.health();
 
-    let hero_status = format!("HERO  {hero_health} / {HERO_MAX_HEALTH}");
+    let hero_status = fighter_panel(&format!("HERO  {hero_health} / {MAX_HEALTH}"), &duel.hero);
     if hero_text.0 != hero_status {
         hero_text.0 = hero_status;
     }
 
-    let raider_status = format!("RAIDER  {raider_health} / {RAIDER_MAX_HEALTH}");
+    let raider_status = fighter_panel("RAIDER", &duel.raider);
     if raider_text.0 != raider_status {
         raider_text.0 = raider_status;
     }
 
-    hero_fill.width = percent(f32::from(hero_health) / f32::from(HERO_MAX_HEALTH) * 100.0);
+    let raider_fraction = f32::from(duel.raider.health()) / f32::from(MAX_HEALTH);
+    raider_fill.custom_size = Some(Vec2::new(RAIDER_BAR_WIDTH * raider_fraction, 2.0));
+    hero_fill.width = percent(f32::from(hero_health) / f32::from(MAX_HEALTH) * 100.0);
+}
 
-    raider_fill.width = percent(f32::from(raider_health) / f32::from(RAIDER_MAX_HEALTH) * 100.0);
+fn fighter_panel(name: &str, fighter: &antai_core::Fighter) -> String {
+    let gear = fighter.equipment;
+    let weapon = gear.weapon.map_or("Empty", |weapon| weapon.name);
+    let attack = gear.weapon.map_or("Unarmed", |weapon| weapon.name);
+    format!(
+        "{name}\nWeapon: {weapon}\nArmor: {} (+{} DEF)\n{attack}: {} ATK",
+        gear.armor.name,
+        gear.armor.protection,
+        gear.strike().damage
+    )
 }

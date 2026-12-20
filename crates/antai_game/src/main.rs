@@ -1,7 +1,11 @@
 mod clearing;
+mod combat_feedback;
+mod event_log;
 mod fps;
-use antai_core::SimulationPlugin;
+mod map_view;
+mod simulation;
 use bevy::prelude::*;
+use simulation::SimulationPlugin;
 
 #[cfg(all(
     feature = "dev",
@@ -27,8 +31,12 @@ fn main() {
             .set(ImagePlugin::default_nearest()),
     )
     .insert_resource(ClearColor(Color::srgb_u8(38, 57, 51)))
-    .add_plugins(SimulationPlugin::default())
-    .add_plugins((clearing::ClearingPlugin, fps::FpsPlugin));
+    .add_plugins(SimulationPlugin)
+    .add_plugins((
+        clearing::ClearingPlugin,
+        fps::FpsPlugin,
+        event_log::EventLogPlugin,
+    ));
 
     #[cfg(all(
         feature = "dev",

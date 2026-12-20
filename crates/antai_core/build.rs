@@ -1,4 +1,6 @@
 //! Compile the clearing's Tiled geometry once for native and WebAssembly builds.
+#[path = "src/units.rs"]
+mod units;
 use serde_json::Value;
 use std::{
     env,
@@ -48,7 +50,12 @@ fn rectangle(object: &Value, origin: [f64; 2], scale: [f64; 2]) -> Result<[i32; 
         .iter_mut()
         .zip([left, left + width, top - height, top])
     {
-        *out = format!("{:.0}", (pixel * 4.0).round()).parse()?;
+        *out = format!(
+            "{:.0}",
+            (pixel * f64::from(units::UNITS_PER_METRE) / f64::from(units::MAP_PIXELS_PER_METRE))
+                .round()
+        )
+        .parse()?;
     }
     Ok(result)
 }
@@ -129,6 +136,7 @@ fn obstacles(map: &Value, layer: &Value, center: [f64; 2], assets: &Path) -> Res
 
 fn main() -> Result<()> {
     println!("cargo:rerun-if-changed={MAP}");
+    println!("cargo:rerun-if-changed=src/units.rs");
     let map: Value = serde_json::from_slice(&fs::read(MAP)?)?;
     let layers = map
         .get("layers")
@@ -154,6 +162,19 @@ fn main() -> Result<()> {
         return Err("Bounds must contain one rectangle".into());
     };
     let bounds = rectangle(bounds, origin(bounds_layer, center)?, [1.0; 2])?;
+    let zones = layer("Zones")?;
+    let zone = |name: &str| -> Result<[i32; 4]> {
+        let mut matches = objects(zones)?.iter().filter(|obj| obj["name"] == name);
+        let object = matches
+            .next()
+            .ok_or_else(|| format!("missing zone {name}"))?;
+        if matches.next().is_some() {
+            return Err(format!("duplicate zone {name}").into());
+        }
+        rectangle(object, origin(zones, center)?, [1.0; 2])
+    };
+    let start = zone("Start")?;
+    let finish = zone("Finish")?;
     let Obstacles {
         rectangles: rocks,
         sprites,
@@ -162,7 +183,7 @@ fn main() -> Result<()> {
     fs::write(
         out.join("clearing.rs"),
         format!(
-            "pub const CLEARING_TOP_LEFT: (f32, f32) = ({x:.3}, {y:.3});\nconst BOUNDS: [i32; 4] = {bounds:?};\nconst ROCKS: &[[i32; 4]] = &{rocks:?};\npub const OBSTACLE_SPRITES: &[ObstacleSprite] = &[{sprites}];\n"
+            "pub const CLEARING_TOP_LEFT: (f32, f32) = ({x:.3}, {y:.3});\nconst START: [i32; 4] = {start:?};\nconst FINISH: [i32; 4] = {finish:?};\nconst BOUNDS: [i32; 4] = {bounds:?};\nconst ROCKS: &[[i32; 4]] = &{rocks:?};\npub const OBSTACLE_SPRITES: &[ObstacleSprite] = &[{sprites}];\n"
         ),
     )?;
     Ok(())
