@@ -58,7 +58,7 @@ impl Default for Raider {
 
 pub(super) fn detect_hero(mut raider: ResMut<Raider>, party: Res<Retinue>) {
     let (raider_x, raider_y) = raider.position.world();
-    let (hero_x, hero_y) = party.leader.world();
+    let (hero_x, hero_y) = party.into_inner().leader.world();
 
     let dx = hero_x - raider_x;
     let dy = hero_y - raider_y;
@@ -86,7 +86,7 @@ pub(super) fn chase_hero(
     }
 
     let (raider_x, raider_y) = raider.position.world();
-    let (hero_x, hero_y) = party.leader.world();
+    let (hero_x, hero_y) = party.into_inner().leader.world();
 
     let dx = hero_x - raider_x;
     let dy = hero_y - raider_y;
@@ -96,7 +96,7 @@ pub(super) fn chase_hero(
         return;
     }
 
-    let step = RAIDER_SPEED * time.delta_secs();
+    let step = RAIDER_SPEED * time.into_inner().delta_secs();
     let step = step.min(distance - RAIDER_STOP_DISTANCE);
 
     let next_x = raider_x + dx / distance * step;
@@ -114,7 +114,7 @@ pub(super) fn attack_hero(
         return;
     }
 
-    attack_step(&mut raider, &mut hero, time.delta_secs());
+    attack_step(&mut raider, &mut hero, time.into_inner().delta_secs());
 }
 
 fn attack_step(raider: &mut Raider, hero: &mut Hero, delta_secs: f32) {

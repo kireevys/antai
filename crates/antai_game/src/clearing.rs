@@ -113,6 +113,11 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) -> Result {
             guard_sprite.clone(),
         ));
     }
+    spawn_hud(&mut commands);
+    Ok(())
+}
+
+fn spawn_hud(commands: &mut Commands) {
     let ink = Color::srgba_u8(13, 17, 24, 225);
     let parchment = TextColor(Color::srgb_u8(238, 221, 177));
     commands.spawn((
@@ -146,105 +151,25 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) -> Result {
             ..default()
         },
     ));
-    // Hero health panel.
-    commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                top: px(12),
-                right: px(12),
-                width: px(180),
-                padding: UiRect::all(px(8)),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(5),
-                ..default()
-            },
-            BackgroundColor(ink),
-        ))
-        .with_children(|parent| {
-            parent.spawn((
-                HeroHealthText,
-                Text::new("HERO  100 / 100"),
-                TextFont {
-                    font_size: FontSize::Px(12.),
-                    ..default()
-                },
-                TextColor(Color::srgb_u8(238, 221, 177)),
-            ));
-
-            parent
-                .spawn((
-                    Node {
-                        width: percent(100),
-                        height: px(9),
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgb_u8(65, 35, 35)),
-                ))
-                .with_children(|bar| {
-                    bar.spawn((
-                        HeroHealthFill,
-                        Node {
-                            width: percent(100),
-                            height: percent(100),
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgb_u8(190, 55, 48)),
-                    ));
-                });
-        });
-
-    // Raider health panel.
-    commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                top: px(65),
-                right: px(12),
-                width: px(180),
-                padding: UiRect::all(px(8)),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(5),
-                ..default()
-            },
-            BackgroundColor(ink),
-        ))
-        .with_children(|parent| {
-            parent.spawn((
-                RaiderHealthText,
-                Text::new("RAIDER  100 / 100"),
-                TextFont {
-                    font_size: FontSize::Px(12.),
-                    ..default()
-                },
-                TextColor(Color::srgb_u8(238, 221, 177)),
-            ));
-
-            parent
-                .spawn((
-                    Node {
-                        width: percent(100),
-                        height: px(9),
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgb_u8(65, 35, 35)),
-                ))
-                .with_children(|bar| {
-                    bar.spawn((
-                        RaiderHealthFill,
-                        Node {
-                            width: percent(100),
-                            height: percent(100),
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgb_u8(190, 55, 48)),
-                    ));
-                });
-        });
-
+    spawn_health_panel(
+        commands,
+        12.,
+        "HERO  100 / 100",
+        HeroHealthText,
+        HeroHealthFill,
+        ink,
+    );
+    spawn_health_panel(
+        commands,
+        65.,
+        "RAIDER  100 / 100",
+        RaiderHealthText,
+        RaiderHealthFill,
+        ink,
+    );
     commands.spawn((
         Text::new(
-            "[WASD] MOVE   [SHIFT] RUN   [Q] SQUAD MOVE   [F1] FOLLOW   [F2] HOLD   [F3] LINE   [F4] CIRCLE",
+            "[WASD] MOVE   [SHIFT] RUN   [Q] SQUAD MOVE   [F1] FOLLOW   [F2] HOLD   [F3] LINE   [F4] CIRCLE   [P] FPS",
         ),
         TextFont {
             font_size: FontSize::Px(12.),
@@ -256,11 +181,67 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) -> Result {
             position_type: PositionType::Absolute,
             bottom: px(12),
             left: px(12),
+            max_width: percent(75),
             padding: UiRect::axes(px(12), px(8)),
             ..default()
         },
     ));
-    Ok(())
+}
+
+fn spawn_health_panel<T: Component, F: Component>(
+    commands: &mut Commands,
+    top: f32,
+    label: &str,
+    text: T,
+    fill: F,
+    ink: Color,
+) {
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(top),
+                right: px(12),
+                width: px(180),
+                padding: UiRect::all(px(8)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(5),
+                ..default()
+            },
+            BackgroundColor(ink),
+        ))
+        .with_children(|parent| {
+            parent.spawn((
+                text,
+                Text::new(label),
+                TextFont {
+                    font_size: FontSize::Px(12.),
+                    ..default()
+                },
+                TextColor(Color::srgb_u8(238, 221, 177)),
+            ));
+
+            parent
+                .spawn((
+                    Node {
+                        width: percent(100),
+                        height: px(9),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgb_u8(65, 35, 35)),
+                ))
+                .with_children(|bar| {
+                    bar.spawn((
+                        fill,
+                        Node {
+                            width: percent(100),
+                            height: percent(100),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb_u8(190, 55, 48)),
+                    ));
+                });
+        });
 }
 
 fn read_orders(
@@ -288,16 +269,17 @@ fn read_orders(
     );
     input.sprinting = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
 
-    let (camera, camera_transform) = *camera;
+    let (camera, camera_transform) = camera.into_inner();
     let cursor_world = window
+        .into_inner()
         .cursor_position()
         .and_then(|cursor| camera.viewport_to_world_2d(camera_transform, cursor).ok());
 
-    if keys.just_pressed(KeyCode::KeyQ) {
-        if let Some(world_position) = cursor_world {
-            orders.destination = Some(Position::from_world(world_position.x, world_position.y));
-            orders.movement = SquadMovement::MoveTo;
-        }
+    if keys.just_pressed(KeyCode::KeyQ)
+        && let Some(world_position) = cursor_world
+    {
+        orders.destination = Some(Position::from_world(world_position.x, world_position.y));
+        orders.movement = SquadMovement::MoveTo;
     }
 
     if keys.just_pressed(KeyCode::F1) {
@@ -309,7 +291,7 @@ fn read_orders(
         // Если дружина уже двигалась к точке, сохраняем эту точку.
         // Иначе закрепляем её у текущей позиции героя.
         if orders.destination.is_none() || orders.movement == SquadMovement::Follow {
-            orders.destination = Some(party.leader);
+            orders.destination = Some(party.into_inner().leader);
         }
 
         orders.movement = SquadMovement::Hold;
@@ -330,6 +312,7 @@ fn draw_retinue(
 ) {
     let party = party.into_inner();
     let sim = sim.into_inner();
+    let input = input.into_inner();
     for (actor, mut motion, mut transform, mut sprite) in &mut actors {
         let (position, phase, is_hero) = match *actor {
             Soldier::Voivode => (party.leader, 0, true),
@@ -372,7 +355,7 @@ fn draw_retinue(
 }
 
 fn draw_raider(raider: Res<Raider>, mut actor: Single<&mut Transform, With<RaiderActor>>) {
-    let (x, y) = raider.position.world();
+    let (x, y) = raider.into_inner().position.world();
 
     let depth = 1.0 - y / 256.0;
 
@@ -400,7 +383,7 @@ fn update_status(
         SquadMovement::Hold => "Hold",
         SquadMovement::MoveTo => "Move to",
     };
-    let pace = if input.sprinting {
+    let pace = if input.into_inner().sprinting {
         "RUNNING"
     } else {
         "WALKING"
@@ -419,8 +402,8 @@ fn update_health_bars(
     mut raider_text: Single<&mut Text, (With<RaiderHealthText>, Without<HeroHealthText>)>,
     mut raider_fill: Single<&mut Node, (With<RaiderHealthFill>, Without<HeroHealthFill>)>,
 ) {
-    let hero_health = hero.health.min(HERO_MAX_HEALTH);
-    let raider_health = raider.health.min(RAIDER_MAX_HEALTH);
+    let hero_health = hero.into_inner().health.min(HERO_MAX_HEALTH);
+    let raider_health = raider.into_inner().health.min(RAIDER_MAX_HEALTH);
 
     let hero_status = format!("HERO  {hero_health} / {HERO_MAX_HEALTH}");
     if hero_text.0 != hero_status {
